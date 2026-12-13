@@ -1,0 +1,287 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>Smart Tuition QR Scanner</title>
+
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 25px 15px;
+      font-family: Arial, sans-serif;
+      background: #f1f5f9;
+      color: #1e293b;
+    }
+
+    .container {
+      max-width: 480px;
+      margin: auto;
+      padding: 25px;
+      background: white;
+      border-radius: 18px;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.08);
+    }
+
+    h2 {
+      text-align: center;
+      color: #1d4ed8;
+      margin-bottom: 8px;
+    }
+
+    .subtitle {
+      text-align: center;
+      color: #64748b;
+      margin-bottom: 25px;
+    }
+
+    label {
+      display: block;
+      font-weight: bold;
+      margin: 15px 0 7px;
+    }
+
+    select {
+      width: 100%;
+      padding: 13px;
+      border: 1px solid #cbd5e1;
+      border-radius: 9px;
+      font-size: 15px;
+      background: white;
+    }
+
+    #reader {
+      width: 100%;
+      margin-top: 22px;
+      overflow: hidden;
+      border-radius: 12px;
+    }
+
+    button {
+      width: 100%;
+      padding: 14px;
+      margin-top: 15px;
+      border: none;
+      border-radius: 9px;
+      background: #2563eb;
+      color: white;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    #stopBtn {
+      background: #dc2626;
+    }
+
+    #status {
+      margin-top: 18px;
+      padding: 13px;
+      border-radius: 8px;
+      background: #eff6ff;
+      text-align: center;
+      font-size: 14px;
+    }
+
+    #result {
+      display: none;
+      margin-top: 18px;
+      padding: 15px;
+      background: #dcfce7;
+      border-radius: 10px;
+      overflow-wrap: anywhere;
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="container">
+
+  <h2>Smart Tuition Attendance</h2>
+
+  <p class="subtitle">
+    QR Code Student Attendance Scanner
+  </p>
+
+  <label>Select Institute</label>
+
+  <select id="institute">
+    <option value="">Select Institute</option>
+    <option value="Rainbow">Rainbow</option>
+    <option value="SMP">SMP</option>
+  </select>
+
+  <label>Select Grade</label>
+
+  <select id="grade">
+    <option value="">Select Grade</option>
+    <option value="6">Grade 6</option>
+    <option value="7">Grade 7</option>
+    <option value="8">Grade 8</option>
+    <option value="9">Grade 9</option>
+    <option value="10">Grade 10</option>
+    <option value="11">Grade 11</option>
+  </select>
+
+  <div id="reader"></div>
+
+  <button id="startBtn" onclick="startScanner()">
+    Start QR Scanner
+  </button>
+
+  <button id="stopBtn" onclick="stopScanner()" disabled>
+    Stop Camera
+  </button>
+
+  <div id="status">
+    Select Institute and Grade to start scanning.
+  </div>
+
+  <div id="result">
+    <strong>Scanned QR Code:</strong>
+    <p id="qrValue"></p>
+  </div>
+
+</div>
+
+<script>
+
+let qrScanner = null;
+let scannerRunning = false;
+let scanLocked = false;
+
+function setStatus(message) {
+  document.getElementById("status").innerText = message;
+}
+
+async function startScanner() {
+
+  const institute =
+    document.getElementById("institute").value;
+
+  const grade =
+    document.getElementById("grade").value;
+
+  if (!institute || !grade) {
+    setStatus("Please select Institute and Grade.");
+    return;
+  }
+
+  if (typeof Html5Qrcode === "undefined") {
+    setStatus("QR Scanner library could not load. Check internet connection.");
+    return;
+  }
+
+  try {
+
+    scanLocked = false;
+
+    document.getElementById("result").style.display = "none";
+
+    if (!qrScanner) {
+      qrScanner = new Html5Qrcode("reader");
+    }
+
+    setStatus("Opening camera...");
+
+    const cameras = await Html5Qrcode.getCameras();
+
+    if (!cameras || cameras.length === 0) {
+      throw new Error("No camera found.");
+    }
+
+    const backCamera = cameras.find(camera =>
+      /back|rear|environment/i.test(camera.label)
+    );
+
+    const cameraId = backCamera
+      ? backCamera.id
+      : cameras[cameras.length - 1].id;
+
+    await qrScanner.start(
+      cameraId,
+      {
+        fps: 10,
+        qrbox: {
+          width: 220,
+          height: 220
+        }
+      },
+      async (decodedText) => {
+
+        if (scanLocked) return;
+
+        scanLocked = true;
+
+        document.getElementById("qrValue").innerText =
+          decodedText;
+
+        document.getElementById("result").style.display =
+          "block";
+
+        setStatus("QR Code detected successfully!");
+
+        await stopScanner();
+
+      },
+      () => {}
+    );
+
+    scannerRunning = true;
+
+    document.getElementById("startBtn").disabled = true;
+    document.getElementById("stopBtn").disabled = false;
+
+    setStatus("Camera active. Scan student QR code.");
+
+  } catch (error) {
+
+    setStatus("Camera Error: " + error.message);
+
+    scannerRunning = false;
+
+  }
+}
+
+async function stopScanner() {
+
+  if (qrScanner && scannerRunning) {
+
+    try {
+
+      await qrScanner.stop();
+
+      scannerRunning = false;
+
+    } catch (error) {
+
+      setStatus("Could not stop camera: " + error.message);
+
+    }
+
+  }
+
+  document.getElementById("startBtn").disabled = false;
+  document.getElementById("stopBtn").disabled = true;
+
+}
+
+</script>
+
+</body>
+</html>
